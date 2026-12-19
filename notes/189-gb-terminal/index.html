@@ -39,7 +39,7 @@
     <h1>Why macOS said my terminal was using 189&nbsp;GB</h1>
     <p class="dek">A coding agent's mutation tests ran my 8&nbsp;GB MacBook Air out of memory three times in 20 minutes. What happened, how another agent traced it, and what I'm changing about how I run agents.</p>
 
-    <p>Just after midnight my MacBook Air, which has 8&nbsp;GB of memory, showed the dialog nobody wants to see: "Your system has run out of application memory." The first time, iTerm2 was listed at about 200&nbsp;GB before the number dropped back. I restarted. A quarter of an hour later it was back.</p>
+    <p>Just after midnight my MacBook Air showed the dialog nobody wants to see: "Your system has run out of application memory." The first time, iTerm2 was listed at about 200&nbsp;GB before the number dropped back. I restarted. A quarter of an hour later it was back.</p>
 
     <figure>
       <img src="dialog.png" width="764" height="896" alt="The macOS Force Quit Applications dialog saying the system has run out of application memory, listing Google Chrome at 1.11 GB, iTerm2 at 189.11 GB, Sublime Text at 186.9 MB and Finder at 83.6 MB.">
@@ -50,8 +50,7 @@
 
     <h2>What the agents were doing</h2>
     <p>The session was building a small change to my Claude Code setup. My guards block agents from reading <code>~/.claude.json</code>, because that file can hold an API key and MCP server tokens. That also costs Claude Code's own <code>/doctor</code> a few of its checks. The change was a script that prints only the handful of keys <code>/doctor</code> needs, each checked by type, and nothing else. One of its rules is that it never opens a FIFO or a device, since reading one can hang or never end.</p>
-    <p>A script that handles a file full of secrets needs tests that would fail if it ever leaked one. Its tests plant fake secrets everywhere the script must not print and check that none come out. Agents write tests quickly, though, and a passing test proves little unless it would fail when the code is wrong. So my standing instruction to them is: before trusting a passing test, break the thing it tests and watch the test fail. Reviews do this as mutation testing. They make small deliberate changes to the code, such as deleting a check or flipping a condition, and run the tests against each changed copy, called a mutant. A mutant the tests don't catch points at a missing test.</p>
-    <p>The instruction said what to check. It said nothing about where to run the mutants, or how long and how large a single run was allowed to get.</p>
+    <p>Its tests plant fake secrets everywhere the script must not print and check that none come out. A passing test only means something if it would fail when the code is wrong, so my standing instruction to agents is: before trusting a passing test, break the code it tests and watch the test fail. Reviews do this as mutation testing. They make small deliberate changes to the code, such as deleting a check, and run the tests against each changed copy, called a mutant. A mutant the tests don't catch points at a missing test.</p>
 
     <h2>What happened</h2>
     <p>The session ran on Opus 5.5, according to its commits. The times below come from the kernel log, <code>ps</code>, git and the session's own records.</p>
@@ -74,32 +73,30 @@
 -        return None
      with open(path, 'rb') as f:
          data = json.loads(f.read())</code></pre>
-    <p>Without the check, the mutant opens <code>/dev/zero</code> and calls <code>read()</code>, which never finishes, because <code>/dev/zero</code> has no end. The review agent's runner broke the same check a different way, turning the condition into <code>if False:</code>, with the same result. The data is all zeros, which compress to almost nothing, which is how one process could reach hundreds of thousands of MiB on an 8&nbsp;GB machine before the kernel stepped in.</p>
+    <p>Without the check, the mutant opens <code>/dev/zero</code> and calls <code>read()</code>, which never finishes, because <code>/dev/zero</code> has no end. The review agent's runner reached the same read by turning the check into <code>if False:</code>. The data is all zeros, which compress to almost nothing, so one process could reach hundreds of thousands of MiB on an 8&nbsp;GB machine before the kernel stepped in.</p>
 
     <h2>Why it was hard to see</h2>
-    <p>I pasted the screenshot into a second Claude Code session and asked what was happening. Three things got in its way.</p>
-    <p><b>The dialog blamed the wrong app.</b> At 00:58:08, <code>top -o mem</code> showed the Python process at 188G and iTerm2's own process at 251M. macOS charges each process to a "responsible" app. Before the restart, the background service that ran the tests sat directly under <code>launchd</code>, not under iTerm2. Checked afterwards through <code>responsibility_get_pid_responsible_for_pid</code>, a private libSystem call, macOS named iTerm2 as responsible for every Claude Code process, and for a detached <code>sleep</code> whose parent had become <code>launchd</code>. My guess is that the service was first started from an iTerm2 tab and everything it launched kept that. I haven't found Apple documentation saying the dialog adds memory up this way, but 189.11&nbsp;GB in the dialog and 188G in <code>top</code>, 31 seconds apart, fit.</p>
+    <p>I pasted the screenshot into a second Claude Code session and asked what was happening. Two things got in its way.</p>
+    <p><b>The dialog blamed the wrong app.</b> At 00:58:08, <code>top -o mem</code> showed the Python process at 188G and iTerm2's own process at 251M. macOS charges every process to a "responsible" app, and a process keeps it when its parent changes. The background service ran under <code>launchd</code>, not iTerm2, yet the private call <code>responsibility_get_pid_responsible_for_pid</code> named iTerm2 for every Claude Code process, and for a detached <code>sleep</code> whose parent had become <code>launchd</code>. My guess is that the service was first started from an iTerm2 tab. I haven't found Apple documentation saying the dialog adds memory up this way, but 189.11&nbsp;GB in the dialog and 188G in <code>top</code>, 31 seconds apart, fit.</p>
     <p><b>A log search that never ran.</b> zsh has a built-in command called <code>log</code>, so <code>log show</code> ran the built-in, which failed with "too many arguments", and the error went to <code>/dev/null</code>. Every search looked empty until the session called <code>/usr/bin/log</code>, where the kernel's <code>memorystatus</code> lines named the process:</p>
 <pre class="wrap"><code>memorystatus: Python [70245] has greater than 50% of compressed memory (185512 MiB)
 memorystatus: killing Python [70245] due to low-swap</code></pre>
-    <p><b>Restarting didn't help.</b> Background sessions resume after a restart, and this one picked its work up again each time.</p>
 
     <h2>Where it went wrong</h2>
     <p>I don't think the lesson is that one model was careless. This is my read of what the setup, including my own instruction, allowed:</p>
     <ul>
-      <li>My instruction to mutate code set no limits and no place to run it, so the agents ran mutants on an 8&nbsp;GB laptop with nothing capping them.</li>
-      <li>The test was right for the code it tested. It only becomes endless once a mutant removes the check, which is easy to miss when writing it.</li>
-      <li>Neither mutation runner limited how long a mutant could run or how much memory it could use, so one bad mutant could take the whole machine.</li>
-      <li>Exit code 137 at 00:47 meant the kernel had killed the test. The session committed a minute later, and its review agent ran the same kind of test again nine minutes after that.</li>
+      <li>Nothing limited how long a mutant could run or how much memory it could use. My instruction to mutate code set no limits and no place to run it, and neither runner added any, so one bad mutant could take the whole laptop.</li>
+      <li>The <code>/dev/zero</code> test was right for the real code. That a mutant turns it into an endless read is easy to miss when writing it.</li>
+      <li>Exit code 137 at 00:47 meant the kernel had killed the test, but the work went on: a commit a minute later, and mutants again nine minutes after that.</li>
       <li>After each restart the work picked up again without asking me: the session ran the mutants again at 00:47, and after the second restart Claude Code restarted the review agent on its own.</li>
     </ul>
-    <p>None of these is unusual on its own. Together they let one test run the Mac out of memory three times in 20 minutes, and I would rather the setup catch that than rely on every agent noticing.</p>
+    <p>None of these is unusual on its own. Together they let one test run the Mac out of memory three times, and I would rather the setup catch that than rely on every agent noticing.</p>
 
     <h2>How it was stopped</h2>
-    <p>The tracing session could find the process, but my setup wouldn't let it kill another session's work, and I think that's right. Instead I had it send the evidence to the session that started the tests: the process chain, the kernel lines and the times. That session stopped its run, found the deleted-check mutant, removed the test, and wrote back with its own records, including the 00:47 kill I hadn't known about. The agent that caused the problem fixed it once it had the evidence.</p>
+    <p>The tracing session could find the process, but my setup wouldn't let it kill another session's work, and I think that's right. Instead I had it send the evidence to the session that started the tests: the process chain, the kernel lines and the times. That session stopped its run, found the deleted-check mutant, removed the test, and wrote back with its own records, including the 00:47 kill I hadn't known about.</p>
 
     <h2>One more finding</h2>
-    <p>After the crashes, the session moved its reviews off the laptop. Between 01:09 and 01:14 it started two with the Agent tool's remote option, expecting them to run in the cloud. By its records, both ran on this Mac: stopping one returned <code>"task_type":"local_agent"</code>, and the other's own report described a macOS environment. Neither caused a crash, and the one that ran mutants did so under its own limit of 120 seconds and 2&nbsp;GiB, which never fired. That is the session's report; I haven't checked it myself. Its reviews now run as cloud scheduled tasks instead.</p>
+    <p>After the crashes, the session tried to move its reviews to the cloud, starting two between 01:09 and 01:14 with the Agent tool's remote option. By its records both ran on this Mac instead: stopping one returned <code>"task_type":"local_agent"</code>, and the other reported a macOS environment. Neither caused a crash; the one that ran mutants stayed within its own limit of 120 seconds and 2&nbsp;GiB. This is the session's report, which I haven't checked. Its reviews now run as cloud scheduled tasks.</p>
 
     <h2>What I'm changing</h2>
     <ul class="controls">
@@ -122,7 +119,7 @@ memorystatus: killing Python [70245] due to low-swap</code></pre>
       <li>Check where an agent you expect to run remotely actually runs. A process list on your own machine settles it.</li>
     </ul>
 
-    <p class="note">Traced with Claude Code. Times are Pacific, on 19 December 2026.</p>
+    <p class="note">Times are Pacific, on 19 December 2026.</p>
   </article>
 </main>
 
