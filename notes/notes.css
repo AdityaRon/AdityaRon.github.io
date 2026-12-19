@@ -54,6 +54,20 @@ figure img{max-width:min(100%,420px);height:auto;border-radius:12px;
 figcaption{font-size:13.5px;color:var(--faint);margin-top:10px}
 .note{font-size:14.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:18px;margin-top:44px}
 
+.timeline{list-style:none;padding:0;border-left:2px solid var(--line);margin:0 0 18px 4px}
+.timeline li{padding:0 0 0 18px;margin:0 0 12px;position:relative}
+.timeline li::before{content:"";position:absolute;left:-6px;top:.55em;width:10px;height:10px;
+  border-radius:50%;background:var(--accent-2)}
+.timeline b{font-family:var(--mono);font-size:14px;color:var(--accent);margin-right:6px}
+.controls{list-style:none;padding:0}
+.controls li{padding-left:0}
+.status{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;
+  text-transform:uppercase;border-radius:5px;padding:2px 7px;margin-right:8px;vertical-align:2px;
+  border:1px solid var(--line)}
+.status.done{color:#0F6B50;background:#E3F4EE;border-color:#BFE3D6}
+.status.wip{color:#8A5A12;background:#FBF0DE;border-color:#F0D7AE}
+.status.planned{color:var(--muted);background:#EDF1F4}
+
 .posts{list-style:none;padding:0;margin:28px 0 0}
 .posts li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;
   margin:0 0 14px;box-shadow:0 1px 2px rgba(16,30,50,.04)}
