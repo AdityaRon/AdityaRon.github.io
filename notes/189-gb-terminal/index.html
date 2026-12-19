@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Why macOS said my terminal was using 189 GB · Aditya Samalla</title>
-<meta name="description" content="A coding agent's mutation tests ran my 8 GB MacBook Air out of memory three times in 20 minutes. What happened, how another agent traced it, and what I'm changing about how I run agents.">
+<meta name="description" content="A coding agent's mutation tests ran my 8 GB MacBook Air out of memory three times in 20 minutes. What happened, how another agent traced it, and what I changed about how I run agents.">
 <link rel="canonical" href="https://adityaron.github.io/notes/189-gb-terminal/">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://adityaron.github.io/notes/189-gb-terminal/">
 <meta property="og:title" content="Why macOS said my terminal was using 189 GB">
-<meta property="og:description" content="A coding agent's mutation tests ran my Mac out of memory three times in 20 minutes. What happened, how another agent traced it, and what I'm changing about how I run agents.">
+<meta property="og:description" content="A coding agent's mutation tests ran my Mac out of memory three times in 20 minutes. What happened, how another agent traced it, and what I changed about how I run agents.">
 <meta property="og:image" content="https://adityaron.github.io/notes/189-gb-terminal/dialog.png">
 <meta property="og:image:width" content="764">
 <meta property="og:image:height" content="896">
 <meta property="article:published_time" content="2026-12-19">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Why macOS said my terminal was using 189 GB">
-<meta name="twitter:description" content="A coding agent's mutation tests ran my Mac out of memory three times in 20 minutes. What happened, how another agent traced it, and what I'm changing about how I run agents.">
+<meta name="twitter:description" content="A coding agent's mutation tests ran my Mac out of memory three times in 20 minutes. What happened, how another agent traced it, and what I changed about how I run agents.">
 <meta name="twitter:image" content="https://adityaron.github.io/notes/189-gb-terminal/dialog.png">
 <link rel="stylesheet" href="../notes.css">
 </head>
@@ -37,7 +37,7 @@
   <article>
     <p class="eyebrow">Notes · 19 December 2026</p>
     <h1>Why macOS said my terminal was using 189&nbsp;GB</h1>
-    <p class="dek">A coding agent's mutation tests ran my 8&nbsp;GB MacBook Air out of memory three times in 20 minutes. What happened, how another agent traced it, and what I'm changing about how I run agents.</p>
+    <p class="dek">A coding agent's mutation tests ran my 8&nbsp;GB MacBook Air out of memory three times in 20 minutes. What happened, how another agent traced it, and what I changed about how I run agents.</p>
 
     <p>Just after midnight my MacBook Air showed the dialog nobody wants to see: "Your system has run out of application memory." The first time, iTerm2 was listed at about 200&nbsp;GB before the number dropped back. I restarted. A quarter of an hour later it was back.</p>
 
@@ -98,13 +98,14 @@ memorystatus: killing Python [70245] due to low-swap</code></pre>
     <h2>One more finding</h2>
     <p>After the crashes, the session tried to move its reviews to the cloud, starting two between 01:09 and 01:14 with the Agent tool's remote option. By its records both ran on this Mac instead: stopping one returned <code>"task_type":"local_agent"</code>, and the other reported a macOS environment. Neither caused a crash; the one that ran mutants stayed within its own limit of 120 seconds and 2&nbsp;GiB. This is the session's report, which I haven't checked. Its reviews now run as cloud scheduled tasks.</p>
 
-    <h2>What I'm changing</h2>
+    <h2>What I changed</h2>
+    <p>Agents built these too, and the changes were reviewed four times before merging. The first review found that the monitor, as first built, could have paused my editor or a build server, because those inherit an agent session's id when started from its shell.</p>
     <ul class="controls">
       <li><span class="status done">Done</span> The <code>/dev/zero</code> test is gone. A test using a named pipe checks the same refusal and gives up after five seconds.</li>
       <li><span class="status done">Done</span> Every mutant's test run goes through a runner that stops it past 120 seconds or 1&nbsp;GB. It measures each process's physical footprint, which counts compressed memory, because a runaway full of zeros compresses to almost nothing and would slip past a plain resident-memory check.</li>
-      <li><span class="status wip">In progress</span> A monitor reads the kernel's compressed-memory gauge every 5 seconds, and every second once it passes 10% of the kernel's limit. At 10% it tells me which agent session owns the largest process. At 40% it pauses that process, which I can resume or kill.</li>
-      <li><span class="status wip">In progress</span> When the monitor flags a session, that session is told to stop and report, and it can't commit or push until it has. This doesn't depend on exit codes, which missed the 00:47 kill.</li>
-      <li><span class="status wip">In progress</span> After a restart, a session that was busy when the Mac went down must report and ask me before it runs anything.</li>
+      <li><span class="status done">Done</span> A monitor reads the kernel's compressed-memory gauge every 5 seconds, and every second once it passes 10% of the kernel's limit, since this runaway grew at about 8&nbsp;GiB a second. At 10% it tells me which agent session owns the largest process. At 40% it pauses that process rather than killing it, so the kill stays my call, and only if its parent chain reaches a live agent session, so it can't pause my editor or a build server.</li>
+      <li><span class="status done">Done</span> When the monitor flags a session, that session is told to stop and report, and it can't commit, push or merge until it has. It works from the kernel's gauge rather than exit codes, because the 00:47 kill only ever showed up as <code>got=137</code>.</li>
+      <li><span class="status done">Done</span> After a restart, a session that was busy when the Mac went down must report and ask me before it runs anything, because both times this work picked itself up again within minutes. This one hasn't been through a real restart yet.</li>
     </ul>
 
     <h2>If you run agents on your own machine</h2>
