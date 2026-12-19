@@ -48,23 +48,24 @@
 
     <p>iTerm2 wasn't using that memory. A Claude Code session running in the background was, through tests it had started itself. I run several of these sessions at once, and that night one of them ran a check that went wrong in a way none of the sessions caught.</p>
 
-    <h2>Why the agents were mutating code</h2>
-    <p>Agents write tests quickly, and a passing test proves little unless it would fail when the code is wrong. So my standing instruction to them is: before trusting a passing test, break the thing it tests and watch the test fail. Reviews do this as mutation testing. They make small deliberate changes to the code, such as deleting a check or flipping a condition, and run the tests against each changed copy, called a mutant. A mutant the tests don't catch points at a missing test.</p>
+    <h2>What the agents were doing</h2>
+    <p>The session was building a small change to my Claude Code setup. My guards block agents from reading <code>~/.claude.json</code>, because that file can hold an API key and MCP server tokens. That also costs Claude Code's own <code>/doctor</code> a few of its checks. The change was a script that prints only the handful of keys <code>/doctor</code> needs, each checked by type, and nothing else. One of its rules is that it never opens a FIFO or a device, since reading one can hang or never end.</p>
+    <p>A script that handles a file full of secrets needs tests that would fail if it ever leaked one. Its tests plant fake secrets everywhere the script must not print and check that none come out. Agents write tests quickly, though, and a passing test proves little unless it would fail when the code is wrong. So my standing instruction to them is: before trusting a passing test, break the thing it tests and watch the test fail. Reviews do this as mutation testing. They make small deliberate changes to the code, such as deleting a check or flipping a condition, and run the tests against each changed copy, called a mutant. A mutant the tests don't catch points at a missing test.</p>
     <p>The instruction said what to check. It said nothing about where to run the mutants, or how long and how large a single run was allowed to get.</p>
 
     <h2>What happened</h2>
-    <p>The session (Opus 5.5, according to its commits) was building a small Python script that reads a few keys from Claude Code's config file, <code>~/.claude.json</code>, along with its tests. The times below come from the kernel log, <code>ps</code>, git and the session's own records.</p>
+    <p>The session ran on Opus 5.5, according to its commits. The times below come from the kernel log, <code>ps</code>, git and the session's own records.</p>
     <ul class="timeline">
       <li><b>00:37</b> The session starts a mutation run. From 00:38 the kernel tries to kill a Python process holding 185,512&nbsp;MiB of compressed memory. I restart at 00:42. (This run is matched to the kill by timing; its result was lost in the restart.)</li>
       <li><b>00:47</b> The session runs the same mutants again. The kernel kills a Python process at 203,455&nbsp;MiB within about 20 seconds, the test reports exit code 137, and the Mac survives.</li>
       <li><b>00:48</b> The session commits its code, with the test that fed the runaway still in it.</li>
       <li><b>00:56</b> A review agent the session started runs its own mutation runner on that code. At 00:57 the dialog is back, with iTerm2 at 189.11&nbsp;GB, and the kernel puts the Python process at 190,675&nbsp;MiB. I try killing the processes by hand and end up hard-restarting.</li>
-      <li><b>01:02</b> Two minutes after the Mac comes back, the background session has resumed and the same test is running again.</li>
+      <li><b>01:02</b> Two minutes after the Mac comes back, Claude Code has restarted the review agent on its own, and the same test is running again.</li>
       <li><b>01:04</b> After I send the session the evidence, it stops its run and removes the test. No test processes are left, and swap use is zero.</li>
     </ul>
 
     <h2>The bug</h2>
-    <p>The script refuses to open anything that isn't a regular file. One test checked that by pointing the config file at <code>/dev/zero</code>:</p>
+    <p>The test for the rule against opening devices pointed the config file at <code>/dev/zero</code>:</p>
 <pre><code>ln -s /dev/zero "$F"</code></pre>
     <p>For the real script that test is harmless: the check fails and the file is never opened. The mutant deleted exactly that check:</p>
 <pre><code> def read(path):
@@ -90,13 +91,15 @@ memorystatus: killing Python [70245] due to low-swap</code></pre>
       <li>The test was right for the code it tested. It only becomes endless once a mutant removes the check, which is easy to miss when writing it.</li>
       <li>Neither mutation runner limited how long a mutant could run or how much memory it could use, so one bad mutant could take the whole machine.</li>
       <li>Exit code 137 at 00:47 meant the kernel had killed the test. The session committed a minute later, and its review agent ran the same kind of test again nine minutes after that.</li>
-      <li>After each restart the background session resumed and started the tests again without asking me.</li>
-      <li>Reviews I expected to run in the cloud ran on this Mac. The session started its reviews with the Agent tool's remote option, and by its own records both ran here as local agents. One ran its mutants under its own limit of 120 seconds and 2&nbsp;GiB, which never fired; the session stopped the other. That is the session's report; I haven't checked it myself.</li>
+      <li>After each restart the work picked up again without asking me: the session ran the mutants again at 00:47, and after the second restart Claude Code restarted the review agent on its own.</li>
     </ul>
     <p>None of these is unusual on its own. Together they let one test run the Mac out of memory three times in 20 minutes, and I would rather the setup catch that than rely on every agent noticing.</p>
 
     <h2>How it was stopped</h2>
     <p>The tracing session could find the process, but my setup wouldn't let it kill another session's work, and I think that's right. Instead I had it send the evidence to the session that started the tests: the process chain, the kernel lines and the times. That session stopped its run, found the deleted-check mutant, removed the test, and wrote back with its own records, including the 00:47 kill I hadn't known about. The agent that caused the problem fixed it once it had the evidence.</p>
+
+    <h2>One more finding</h2>
+    <p>After the crashes, the session moved its reviews off the laptop. Between 01:09 and 01:14 it started two with the Agent tool's remote option, expecting them to run in the cloud. By its records, both ran on this Mac: stopping one returned <code>"task_type":"local_agent"</code>, and the other's own report described a macOS environment. Neither caused a crash, and the one that ran mutants did so under its own limit of 120 seconds and 2&nbsp;GiB, which never fired. That is the session's report; I haven't checked it myself. Its reviews now run as cloud scheduled tasks instead.</p>
 
     <h2>What I'm changing</h2>
     <ul class="controls">
