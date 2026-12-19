@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why macOS said my terminal was using 189 GB · Aditya Samalla</title>
+<meta name="description" content="A runaway mutation test on an 8 GB MacBook Air, traced from the macOS out-of-memory dialog to a test that pointed a config file at /dev/zero.">
+<link rel="canonical" href="https://adityaron.github.io/notes/189-gb-terminal/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://adityaron.github.io/notes/189-gb-terminal/">
+<meta property="og:title" content="Why macOS said my terminal was using 189 GB">
+<meta property="og:description" content="A runaway mutation test on an 8 GB MacBook Air, traced from the out-of-memory dialog to a test that pointed a config file at /dev/zero.">
+<meta property="og:image" content="https://adityaron.github.io/notes/189-gb-terminal/dialog.png">
+<meta property="og:image:width" content="764">
+<meta property="og:image:height" content="896">
+<meta property="article:published_time" content="2026-12-19">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why macOS said my terminal was using 189 GB">
+<meta name="twitter:description" content="A runaway mutation test on an 8 GB MacBook Air, traced from the out-of-memory dialog to a test that pointed a config file at /dev/zero.">
+<meta name="twitter:image" content="https://adityaron.github.io/notes/189-gb-terminal/dialog.png">
+<link rel="stylesheet" href="../notes.css">
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="navwrap">
+    <a class="navname" href="../../">Aditya Samalla</a>
+    <div class="navlinks">
+      <a href="../../">Home</a>
+      <a href="../">Notes</a>
+      <a href="../../#contact">Contact</a>
+    </div>
+  </div>
+</nav>
+
+<main class="page">
+  <article>
+    <p class="eyebrow">Notes · 19 December 2026</p>
+    <h1>Why macOS said my terminal was using 189&nbsp;GB</h1>
+    <p class="dek">A runaway mutation test on an 8&nbsp;GB MacBook Air, and the three things that hid it.</p>
+
+    <p>Just after midnight my MacBook Air, which has 8&nbsp;GB of memory, showed the dialog nobody wants to see: "Your system has run out of application memory." The first time, iTerm2 was listed at about 200&nbsp;GB before the number dropped back. I restarted. A quarter of an hour later it was back.</p>
+
+    <figure>
+      <img src="dialog.png" width="764" height="896" alt="The macOS Force Quit Applications dialog saying the system has run out of application memory, listing Google Chrome at 1.11 GB, iTerm2 at 189.11 GB, Sublime Text at 186.9 MB and Finder at 83.6 MB.">
+      <figcaption>The second time, at 00:57. Cropped to the dialog.</figcaption>
+    </figure>
+
+    <p>iTerm2 can't hold 189&nbsp;GB on this machine, and it turned out it wasn't holding it at all. I didn't trace this by hand: I pasted the screenshot into a Claude Code session and asked what was happening. What follows is what that session ran and measured.</p>
+
+    <h2>Not iTerm2's own memory</h2>
+    <p>The usual way a terminal eats memory is unlimited scrollback. Here scrollback was capped at 1,000 lines, there was one profile, and the saved session state was 44&nbsp;KB. After the restart, macOS's <code>footprint</code> tool put iTerm2's own process at about 240&nbsp;MB, growing about 1.5&nbsp;MB every 20 seconds. Nothing in iTerm2 itself explained 189&nbsp;GB.</p>
+
+    <h2>A log search that never ran</h2>
+    <p>Next came the system log for the minutes before the restart. Every query came back empty, even one that asked for any message at all in the three minutes before shutdown. The problem was the shell, not the log. zsh has a built-in command called <code>log</code>, so <code>log show</code> ran the built-in, which failed with "too many arguments", and that error had been sent to <code>/dev/null</code>. Calling <code>/usr/bin/log</code> directly returned more than 100,000 kernel memory messages for the two hours before the restart.</p>
+
+    <h2>The kernel named the process</h2>
+    <p>Two lines, repeated about every five seconds from 00:38:08 to 00:39:04:</p>
+<pre class="wrap"><code>memorystatus: Python [70245] has greater than 50% of compressed memory (185512 MiB)
+memorystatus: killing Python [70245] due to low-swap</code></pre>
+    <p>One Python process held about 185&nbsp;GB of compressed memory on a machine with 8&nbsp;GB, and the kernel was killing it, giving its reason as "low-swap". The log doesn't say which script it was running.</p>
+
+    <h2>Caught live the second time</h2>
+    <p>When the dialog came back, the process was still running. At 00:58:08, <code>top -o mem</code> showed a Python process at 188G after 1 minute 27 seconds, and iTerm2's own process at 251M. (top's MEM column includes compressed memory, which is how it can show 188G on an 8&nbsp;GB machine.) Its parents, from <code>ps</code>:</p>
+<pre><code>background Claude Code session, reviewing a pull request
+  └ mutation-test runner
+      └ shell test script
+          └ Python: a mutated copy of the script under test    188 GB</code></pre>
+    <p>The session's own records, matched against the kernel log, account for three kills that night, each a different Python process:</p>
+    <ul>
+      <li>00:38, 185,512&nbsp;MiB: its first mutation run, matched by timing. That run's result was lost in the restart.</li>
+      <li>00:47, 203,455&nbsp;MiB: its second run, on the same code. The kernel killed it within about 20 seconds, the test reported exit code 137, and the Mac survived.</li>
+      <li>00:57, 190,675&nbsp;MiB: a review agent's mutation runner, the process above.</li>
+    </ul>
+
+    <h2>How a harmless test became an endless read</h2>
+    <p>The script under test reads a few keys from Claude Code's config file, <code>~/.claude.json</code>, and refuses anything that isn't a regular file. Mutation testing deliberately breaks the code, one small change at a time, to see whether the tests notice. This mutant deleted exactly that check:</p>
+<pre><code> def read(path):
+     """The file's JSON object, or None. A FIFO or device is never opened."""
+-    if not stat.S_ISREG(os.stat(path).st_mode):
+-        return None
+     with open(path, 'rb') as f:
+         data = json.loads(f.read())</code></pre>
+    <p>One test checked that refusal by pointing the config file at <code>/dev/zero</code>:</p>
+<pre><code>ln -s /dev/zero "$F"</code></pre>
+    <p>For the real script that test is harmless: the check fails and the file is never opened. Without the check, the mutant opens <code>/dev/zero</code> and calls <code>read()</code>, which never finishes, because <code>/dev/zero</code> has no end. The diff is the mutant file from the session's own mutation script; the review agent's runner broke the same check a different way, turning the condition into <code>if False:</code>.</p>
+    <p>It also explains how 185&nbsp;GB fitted on an 8&nbsp;GB machine. The data was all zeros, which compress to almost nothing, so macOS kept accepting more until the kernel stepped in.</p>
+
+    <h2>Why the dialog said iTerm2</h2>
+    <p>macOS records a "responsible process" for every process, which it uses to decide which app a process counts against. Before the restart, <code>ps</code> showed the Claude Code background service that ran the tests sitting directly under <code>launchd</code>, not under iTerm2. Afterwards I asked macOS through <code>responsibility_get_pid_responsible_for_pid</code>, a private libSystem call. It named iTerm2 for every Claude Code process, for a Python process started inside one, and for a detached <code>sleep</code> whose parent had become <code>launchd</code>. So a process keeps its responsible app after it is handed to <code>launchd</code>. My guess is that the background service was first started from an iTerm2 tab, and everything it launched kept iTerm2 as its responsible app.</p>
+    <p>I haven't found Apple documentation saying the dialog adds up memory by responsible app, but the numbers match: 189.11&nbsp;GB for iTerm2 in the dialog at 00:57:37, and 188&nbsp;GB for the Python process in <code>top</code> 31 seconds later, while iTerm2's own process was at 251&nbsp;MB.</p>
+
+    <h2>Why restarting didn't help</h2>
+    <p>Background sessions resume after a restart. I tried killing the two processes by hand, but the Mac still needed a hard restart, and two minutes after it came back the same test script was running again. What stopped it was giving the review session the evidence: the process chain, the kernel lines and the times. It stopped its run, and at 01:04:48 no test processes were left and swap use was zero.</p>
+
+    <h2>What changed</h2>
+    <ul>
+      <li>The <code>/dev/zero</code> test is gone. A test that uses a named pipe checks the same refusal and gives up after five seconds.</li>
+      <li>Each mutant is getting a time limit and a memory watchdog that stops it past a set size.</li>
+      <li>No mutation runs on this Mac without asking me first.</li>
+    </ul>
+
+    <h2>If you see this dialog</h2>
+    <ul>
+      <li>The app named in the dialog may not be the process using the memory. <code>top -o mem</code> lists the processes, and its MEM column counts compressed memory.</li>
+      <li>In zsh, type <code>/usr/bin/log</code>, not <code>log</code>.</li>
+      <li>The kernel's <code>memorystatus</code> lines name the process it is trying to kill and say why:</li>
+    </ul>
+<pre><code>/usr/bin/log show --last 2h --predicate \
+  'process == "kernel" AND eventMessage CONTAINS "memorystatus"' | grep -v idle</code></pre>
+    <ul>
+      <li>If you run mutation tests, give every mutant a time limit and a memory cap. A test input like <code>/dev/zero</code>, or a pipe that never closes, is harmless while the guard is in place. A mutant without the guard reads it forever.</li>
+    </ul>
+
+    <p class="note">Traced with Claude Code. Times are Pacific, on 19 December 2026.</p>
+  </article>
+</main>
+
+</body>
+</html>
