@@ -46,7 +46,11 @@
       <figcaption>The second time, at 00:57. Cropped to the dialog.</figcaption>
     </figure>
 
-    <p>iTerm2 wasn't using that memory. A Claude Code session running in the background was, through tests it had started itself. I run several of these sessions at once, and my standing instructions ask them to check their tests with mutation testing: deliberately break the code under test, one small change at a time, and make sure the tests fail. That night one of those checks went wrong in a way none of the sessions caught.</p>
+    <p>iTerm2 wasn't using that memory. A Claude Code session running in the background was, through tests it had started itself. I run several of these sessions at once, and that night one of them ran a check that went wrong in a way none of the sessions caught.</p>
+
+    <h2>Why the agents were mutating code</h2>
+    <p>Agents write tests quickly, and a passing test proves little unless it would fail when the code is wrong. So my standing instruction to them is: before trusting a passing test, break the thing it tests and watch the test fail. Reviews do this as mutation testing. They make small deliberate changes to the code, such as deleting a check or flipping a condition, and run the tests against each changed copy, called a mutant. A mutant the tests don't catch points at a missing test.</p>
+    <p>The instruction said what to check. It said nothing about where to run the mutants, or how long and how large a single run was allowed to get.</p>
 
     <h2>What happened</h2>
     <p>The session (Opus 5.5, according to its commits) was building a small Python script that reads a few keys from Claude Code's config file, <code>~/.claude.json</code>, along with its tests. The times below come from the kernel log, <code>ps</code>, git and the session's own records.</p>
@@ -79,13 +83,15 @@
 memorystatus: killing Python [70245] due to low-swap</code></pre>
     <p><b>Restarting didn't help.</b> Background sessions resume after a restart, and this one picked its work up again each time.</p>
 
-    <h2>Where the agents went wrong</h2>
-    <p>I don't think the lesson is that one model was careless. This is my read of what the setup allowed:</p>
+    <h2>Where it went wrong</h2>
+    <p>I don't think the lesson is that one model was careless. This is my read of what the setup, including my own instruction, allowed:</p>
     <ul>
+      <li>My instruction to mutate code set no limits and no place to run it, so the agents ran mutants on an 8&nbsp;GB laptop with nothing capping them.</li>
       <li>The test was right for the code it tested. It only becomes endless once a mutant removes the check, which is easy to miss when writing it.</li>
       <li>Neither mutation runner limited how long a mutant could run or how much memory it could use, so one bad mutant could take the whole machine.</li>
       <li>Exit code 137 at 00:47 meant the kernel had killed the test. The session committed a minute later, and its review agent ran the same kind of test again nine minutes after that.</li>
       <li>After each restart the background session resumed and started the tests again without asking me.</li>
+      <li>Reviews I expected to run in the cloud ran on this Mac. The session started its reviews with the Agent tool's remote option, and by its own records both ran here as local agents. One ran its mutants under its own limit of 120 seconds and 2&nbsp;GiB, which never fired; the session stopped the other. That is the session's report; I haven't checked it myself.</li>
     </ul>
     <p>None of these is unusual on its own. Together they let one test run the Mac out of memory three times in 20 minutes, and I would rather the setup catch that than rely on every agent noticing.</p>
 
@@ -110,6 +116,7 @@ memorystatus: killing Python [70245] due to low-swap</code></pre>
   'process == "kernel" AND eventMessage CONTAINS "memorystatus"' | grep -v idle</code></pre>
     <ul>
       <li>Put time and memory limits on anything an agent's tests start, and treat exit code 137 as a reason to stop, not as a flaky test.</li>
+      <li>Check where an agent you expect to run remotely actually runs. A process list on your own machine settles it.</li>
     </ul>
 
     <p class="note">Traced with Claude Code. Times are Pacific, on 19 December 2026.</p>
