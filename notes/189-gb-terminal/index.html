@@ -56,7 +56,7 @@
     <p>The session ran on Opus 5.5, according to its commits. The times below come from the kernel log, <code>ps</code>, git and the session's own records.</p>
     <ul class="timeline">
       <li><b>00:37</b> The session starts a mutation run. From 00:38 the kernel tries to kill a Python process holding 185,512&nbsp;MiB of compressed memory. I restart at 00:42. (This run is matched to the kill by timing; its result was lost in the restart.)</li>
-      <li><b>00:47</b> The session runs the same mutants again. The kernel kills a Python process at 203,455&nbsp;MiB within about 20 seconds, the test reports exit code 137, and the Mac survives.</li>
+      <li><b>00:47</b> The session runs the same mutants again. The kernel kills a Python process at 203,455&nbsp;MiB within about 20 seconds, and the Mac survives. The kill shows up only inside a failing test's output, as <code>got=137</code>; the command itself exits 0.</li>
       <li><b>00:48</b> The session commits its code, with the test that fed the runaway still in it.</li>
       <li><b>00:56</b> A review agent the session started runs its own mutation runner on that code. At 00:57 the dialog is back, with iTerm2 at 189.11&nbsp;GB, and the kernel puts the Python process at 190,675&nbsp;MiB. I try killing the processes by hand and end up hard-restarting.</li>
       <li><b>01:02</b> Two minutes after the Mac comes back, Claude Code has restarted the review agent on its own, and the same test is running again.</li>
@@ -87,7 +87,7 @@ memorystatus: killing Python [70245] due to low-swap</code></pre>
     <ul>
       <li>Nothing limited how long a mutant could run or how much memory it could use. My instruction to mutate code set no limits and no place to run it, and neither runner added any, so one bad mutant could take the whole laptop.</li>
       <li>The <code>/dev/zero</code> test was right for the real code. That a mutant turns it into an endless read is easy to miss when writing it.</li>
-      <li>Exit code 137 at 00:47 meant the kernel had killed the test, but the work went on: a commit a minute later, and mutants again nine minutes after that.</li>
+      <li>At 00:47 the kernel's kill surfaced only as <code>got=137</code> in a failing test, and the command exited 0, so nothing flagged it. The work went on: a commit a minute later, and mutants again nine minutes after that.</li>
       <li>After each restart the work picked up again without asking me: the session ran the mutants again at 00:47, and after the second restart Claude Code restarted the review agent on its own.</li>
     </ul>
     <p>None of these is unusual on its own. Together they let one test run the Mac out of memory three times, and I would rather the setup catch that than rely on every agent noticing.</p>
@@ -101,10 +101,10 @@ memorystatus: killing Python [70245] due to low-swap</code></pre>
     <h2>What I'm changing</h2>
     <ul class="controls">
       <li><span class="status done">Done</span> The <code>/dev/zero</code> test is gone. A test using a named pipe checks the same refusal and gives up after five seconds.</li>
-      <li><span class="status wip">In progress</span> Every mutant gets a time limit and a memory watchdog in the runner itself.</li>
-      <li><span class="status planned">Planned</span> A test killed by the kernel (exit code 137) stops the work until I've looked at it.</li>
-      <li><span class="status planned">Planned</span> A session that was running when the Mac went down asks me before starting again.</li>
-      <li><span class="status planned">Planned</span> A monitor watches each agent session's memory and tells me, so I don't learn about it from a macOS dialog.</li>
+      <li><span class="status wip">In progress</span> Every mutant's test run goes through a runner with a time limit and a memory watchdog.</li>
+      <li><span class="status wip">In progress</span> A monitor reads the kernel's compressed-memory gauge every 5 seconds, and every second once it passes 10% of the kernel's limit. At 10% it tells me which agent session owns the largest process. At 40% it pauses that process, which I can resume or kill.</li>
+      <li><span class="status wip">In progress</span> When the monitor flags a session, that session is told to stop and report, and it can't commit or push until it has. This doesn't depend on exit codes, which missed the 00:47 kill.</li>
+      <li><span class="status wip">In progress</span> After a restart, a session that was busy when the Mac went down must report and ask me before it runs anything.</li>
     </ul>
 
     <h2>If you run agents on your own machine</h2>
@@ -115,7 +115,7 @@ memorystatus: killing Python [70245] due to low-swap</code></pre>
 <pre><code>/usr/bin/log show --last 2h --predicate \
   'process == "kernel" AND eventMessage CONTAINS "memorystatus"' | grep -v idle</code></pre>
     <ul>
-      <li>Put time and memory limits on anything an agent's tests start, and treat exit code 137 as a reason to stop, not as a flaky test.</li>
+      <li>Put time and memory limits on anything an agent's tests start. Don't count on an exit code to warn you: a kernel kill inside a test can surface only as a failed assertion.</li>
       <li>Check where an agent you expect to run remotely actually runs. A process list on your own machine settles it.</li>
     </ul>
 
