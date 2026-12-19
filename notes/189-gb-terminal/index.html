@@ -101,7 +101,7 @@ memorystatus: killing Python [70245] due to low-swap</code></pre>
     <h2>What I'm changing</h2>
     <ul class="controls">
       <li><span class="status done">Done</span> The <code>/dev/zero</code> test is gone. A test using a named pipe checks the same refusal and gives up after five seconds.</li>
-      <li><span class="status wip">In progress</span> Every mutant's test run goes through a runner with a time limit and a memory watchdog.</li>
+      <li><span class="status done">Done</span> Every mutant's test run goes through a runner that stops it past 120 seconds or 1&nbsp;GB. It measures each process's physical footprint, which counts compressed memory, because a runaway full of zeros compresses to almost nothing and would slip past a plain resident-memory check.</li>
       <li><span class="status wip">In progress</span> A monitor reads the kernel's compressed-memory gauge every 5 seconds, and every second once it passes 10% of the kernel's limit. At 10% it tells me which agent session owns the largest process. At 40% it pauses that process, which I can resume or kill.</li>
       <li><span class="status wip">In progress</span> When the monitor flags a session, that session is told to stop and report, and it can't commit or push until it has. This doesn't depend on exit codes, which missed the 00:47 kill.</li>
       <li><span class="status wip">In progress</span> After a restart, a session that was busy when the Mac went down must report and ask me before it runs anything.</li>
