@@ -1,0 +1,76 @@
+/* Shared by the notes pages. Colours and type follow the home page (index.html). */
+:root{
+  --ground:#0E1726;
+  --ground-2:#0B1320;
+  --paper:#F7F8FA;
+  --card:#FFFFFF;
+  --ink:#15212E;
+  --muted:#5A6675;
+  --faint:#8A94A2;
+  --line:#E4E8ED;
+  --accent:#1E6E8C;
+  --accent-2:#2FB3A6;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:"SF Mono","SFMono-Regular",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);
+  line-height:1.65;font-size:17px;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent-2);outline-offset:3px;border-radius:3px}
+h1,h2,h3{text-wrap:balance}
+
+.topnav{position:sticky;top:0;z-index:20;background:rgba(14,23,38,.92);
+  backdrop-filter:saturate(150%) blur(8px);border-bottom:1px solid rgba(255,255,255,.08)}
+.navwrap{max-width:980px;margin:0 auto;padding:0 24px;display:flex;align-items:center;
+  justify-content:space-between;height:52px}
+.navname{font-family:var(--serif);font-weight:700;color:#fff;font-size:17px;letter-spacing:.01em}
+.navname:hover{text-decoration:none}
+.navlinks{display:flex;gap:22px}
+.navlinks a{color:#B7C5D4;font-size:13.5px}
+.navlinks a:hover{color:#fff;text-decoration:none}
+
+.page{max-width:720px;margin:0 auto;padding:56px 24px 72px}
+.eyebrow{font-family:var(--mono);font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--accent);margin:0 0 12px}
+h1{font-family:var(--serif);font-weight:700;font-size:clamp(30px,5vw,42px);line-height:1.1;
+  letter-spacing:-.01em;margin:0 0 14px}
+.dek{color:var(--muted);font-size:19px;margin:0 0 36px}
+h2{font-family:var(--serif);font-size:24px;letter-spacing:-.005em;margin:40px 0 10px}
+p{margin:0 0 16px}
+ul{margin:0 0 16px;padding-left:22px}
+li{margin:0 0 8px}
+code{font-family:var(--mono);font-size:.86em;background:#EDF1F4;border:1px solid var(--line);
+  border-radius:4px;padding:1px 5px}
+pre{font-family:var(--mono);font-size:13.5px;line-height:1.55;background:var(--ground);color:#DCE6EF;
+  border-radius:10px;padding:16px 18px;overflow-x:auto;margin:0 0 18px}
+pre code{background:none;border:none;padding:0;font-size:inherit;color:inherit}
+pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+figure{margin:28px 0 30px;text-align:center}
+figure img{max-width:min(100%,420px);height:auto;border-radius:12px;
+  box-shadow:0 8px 28px rgba(16,30,50,.18)}
+figcaption{font-size:13.5px;color:var(--faint);margin-top:10px}
+.note{font-size:14.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:18px;margin-top:44px}
+
+.timeline{list-style:none;padding:0;border-left:2px solid var(--line);margin:0 0 18px 4px}
+.timeline li{padding:0 0 0 18px;margin:0 0 12px;position:relative}
+.timeline li::before{content:"";position:absolute;left:-6px;top:.55em;width:10px;height:10px;
+  border-radius:50%;background:var(--accent-2)}
+.timeline b{font-family:var(--mono);font-size:14px;color:var(--accent);margin-right:6px}
+.controls{list-style:none;padding:0}
+.controls li{padding-left:0}
+.status{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;
+  text-transform:uppercase;border-radius:5px;padding:2px 7px;margin-right:8px;vertical-align:2px;
+  border:1px solid var(--line)}
+.status.done{color:#0F6B50;background:#E3F4EE;border-color:#BFE3D6}
+.status.wip{color:#8A5A12;background:#FBF0DE;border-color:#F0D7AE}
+.status.planned{color:var(--muted);background:#EDF1F4}
+
+.posts{list-style:none;padding:0;margin:28px 0 0}
+.posts li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;
+  margin:0 0 14px;box-shadow:0 1px 2px rgba(16,30,50,.04)}
+.posts .date{font-family:var(--mono);font-size:12px;color:var(--faint)}
+.posts h2{font-size:21px;margin:4px 0 6px}
+.posts p{color:#39454F;font-size:15.5px;margin:0}
