@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your AI app changes every few days. Checking it is now cheap · Aditya Samalla</title>
+<meta name="description" content="Anthropic says it unintentionally sent Claude chat titles to an outside company for two and a half years. I compared three versions of the app to see how much someone on the outside can check.">
+<link rel="canonical" href="https://adityaron.github.io/notes/checking-app-builds/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://adityaron.github.io/notes/checking-app-builds/">
+<meta property="og:title" content="Your AI app changes every few days. Checking it is now cheap">
+<meta property="og:description" content="Anthropic says it unintentionally sent Claude chat titles to an outside company for two and a half years. I compared three versions of the app to see how much someone on the outside can check.">
+<meta property="og:image" content="https://adityaron.github.io/og.png">
+<meta property="article:published_time" content="2027-01-01">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Your AI app changes every few days. Checking it is now cheap">
+<meta name="twitter:description" content="Anthropic says it unintentionally sent Claude chat titles to an outside company for two and a half years. I compared three versions of the app to see how much someone on the outside can check.">
+<meta name="twitter:image" content="https://adityaron.github.io/og.png">
+<link rel="stylesheet" href="../notes.css">
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="navwrap">
+    <a class="navname" href="../../">Aditya Samalla</a>
+    <div class="navlinks">
+      <a href="../../">Home</a>
+      <a href="../">Notes</a>
+      <a href="../../#contact">Contact</a>
+    </div>
+  </div>
+</nav>
+
+<main class="page">
+  <article>
+    <p class="eyebrow">Notes · 1 January 2027</p>
+    <h1>Your AI app changes every few days. Checking it is now cheap</h1>
+    <p class="dek">Anthropic says it unintentionally sent Claude chat titles to an outside company for two and a half years. I compared three versions of the app to see how much someone on the outside can check.</p>
+
+    <p>I tell an AI app things I wouldn't post publicly, and it keeps changing. The Claude Desktop logs on my Mac list 13 versions between December 10 and 31. I couldn't have told you what changed in any of them.</p>
+    <p>Anthropic, which makes Claude, <a href="https://support.claude.com/en/articles/19350237-chat-titles-and-location-data-erroneously-shared-with-our-fraud-prevention-provider">says</a> it unintentionally sent chat, project and artifact titles to Sift, a fraud detection company, on the web and in Claude Desktop from June 2024 to December 2026. A few other Claude products were affected for shorter periods, and in limited cases mobile location was shared too. It says full conversations weren't shared. The disclosure <a href="https://stockanalysis.com/news/anthropic-admits-sending-chat-titles-outside-firm/">came after</a> an outside researcher, David Bellamy, had gone public.</p>
+    <p>I've seen nothing to suggest this was deliberate, and that's what bothers me. Nobody has to mean harm for it to happen. So I wanted to know how much someone outside the company can check.</p>
+    <p>More than I expected, and cheaply. Claude Code wrote a small tool for me in an evening. It compares two versions of a Mac app in under a minute, without opening either one. Anthropic makes Claude Code too, so weigh that as you read. Others found both of the things below before I did.</p>
+
+    <h2>Present, ran, sent</h2>
+    <p>It's easy to read too much into what you find inside an app. Code can be present and never run, and it can run without sending anything. I kept those three claims apart.</p>
+
+    <h2>A file that came and went</h2>
+    <p>I compared three official versions from December. A file called <code>umber-finch.bin</code> isn't in the first. It's in the second, signed December 24, and gone from the third, signed December 30.</p>
+    <p>Patrick Wardle had already <a href="https://objective-see.org/blog/blog_0x8B.html">analysed an earlier copy</a> and reports that it's encrypted. Anthropic <a href="https://support.claude.com/en/articles/19289096-removing-a-fraud-prevention-test-from-claude">says</a> it was part of a fraud prevention test that ran from December 15 to 27, on fewer than 10% of Free, Pro, Max and Ultra accounts, and that having the file doesn't mean the check ran. My Mac had the second version for four days. I found nothing showing that the check ran there, and nothing linking it to the chat titles.</p>
+
+    <h2>An address that isn't what it looks like</h2>
+    <p><code>s-cdn.anthropic.com</code> looks like Anthropic's own server. It's an alias for one whose security certificate belongs to Sift. Comparing versions would have missed it, because it's in all three. The tool caught it by looking up where each Anthropic-looking address leads.</p>
+    <p>Bellamy <a href="https://github.com/DavidBellamy/claude-sift-beacon-evidence">published a saved request</a> to that address carrying a chat title. My Mac had 41 saved requests to it, from December 16 to 31. Each carried 78 or 79 fields, including identifiers, the page address and the page title. None came from a chat page. In 36 the title was one of the app's own screen names, and I couldn't identify the other 5.</p>
+    <p>So data was sent. The app saves only some requests, so I can't say whether a chat title ever left my Mac. The tool's first version got this wrong: it called the contents unknown when they were sitting in the saved addresses.</p>
+
+    <h2>What this doesn't show</h2>
+    <ul>
+      <li><b>That anyone hid it.</b> Anthropic <a href="https://trust.anthropic.com/subprocessors">lists Sift publicly</a> as a fraud detection provider. That doesn't tell you your chat titles go there. I searched for an earlier notice that did and didn't find one.</li>
+      <li><b>That Claude is worse than other AI apps.</b> I haven't checked any others. Companies often put their own name on a service someone else runs. Claude's status page works that way, and so do some Docker and Zoom addresses.</li>
+      <li><b>Everything that was sent.</b> I didn't record live traffic.</li>
+    </ul>
+
+    <h2>Check an app you rely on</h2>
+    <p>The tool is <a href="https://github.com/AdityaRon/app-diff/tree/v1.0">on GitHub</a>, with an example that downloads two official versions of Claude Desktop, verifies them and compares them. You need a Mac and some comfort with Terminal.</p>
+    <p>If you use Claude on the web or in Claude Desktop, Anthropic's advice is to refresh any open tabs and restart the app.</p>
+
+    <p class="note">Checks run on 31 December 2026, Pacific time. Anthropic says it is still investigating, so details may change. If you find a mistake, please tell me.</p>
+  </article>
+</main>
+
+</body>
+</html>
